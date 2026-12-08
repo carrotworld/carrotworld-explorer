@@ -178,6 +178,9 @@ const EN = {
 "신청 번호 뒷자리 {0}": "Application phone ends in {0}",
 "학부모 전화번호": "Parent phone number",
 "등록 {0}": "Registered {0}",
+"접속 {0}": "Last login {0}",
+"접속 기록 없음": "No login yet",
+"최근 접속순": "Last login",
 "번호 없음": "No number",
 "획득한 뱃지": "Badges earned",
 "뱃지와 랭크는 실제 완료 기록에서 자동으로 계산돼요 (직접 수정 불가).": "Badges and rank are calculated automatically from completed records (cannot be edited).",
@@ -6700,6 +6703,7 @@ function familyPhones(suggestions) {
   (suggestions || []).filter((sg) => sg.type === PHONE_TYPE).map(readRow).filter((r) => r.familyPin && phoneValid(r.phone)).sort((a, b) => String(a.at).localeCompare(String(b.at))).forEach((r) => { map[r.familyPin] = normalizePhone(r.phone); });
   return map;
 }
+let LAST_LOGIN = {}; // family login number -> last day (KST) a parent logged in, from the daily visit rows
 let FAMILY_PHONES = {}; // set on every render of the app, read by the HQ screens
 let PHONE_SAVER = () => {};
 /** HQ: type the full number for people who signed up before full numbers were kept. */
@@ -9523,7 +9527,7 @@ const teacherNamesIn = (programs) => [...new Set(programs.flatMap((p) => teamsOf
 /*  prep, review and the teacher's feedback. Staff read it (in English  */
 /*  and Korean) and only then send it. Nothing reaches a parent unseen. */
 /* ================================================================== */
-const APP_BUILD = "2026-12-08-z175"; // change with every delivery
+const APP_BUILD = "2026-12-08-z176"; // change with every delivery
 const FEATURES = { parentAdvice: false }; // on hold: switch to true to bring back the parent advice drafts
 const adviceConfig = { ai: false, url: "/api/advice", timeoutMs: 25000 }; // ai: off until the server function and the privacy notice are in place
 const ADVICE_AREAS = ["vocabulary", "sentence", "listening", "fluency", "pronunciation"];
@@ -11195,16 +11199,16 @@ function StudentRoster({ students, adventures, onEditStudent, onDeleteStudent })
   const rows = students.map((st) => {
     const advs = adventures.filter((a) => a.studentId === st.id).slice().sort((x, y) => String(y.enrolledAt || "").localeCompare(String(x.enrolledAt || "")));
     const live = advs.filter((a) => !a.canceled);
-    return { st, advs, applied: live.length, took: live.filter((a) => a.attended).length, lastApply: dayKst((advs[0] || {}).enrolledAt), reg: dayKst(st.registeredAt) || ((g) => (g ? `≈${g}` : ""))(advs.map((a) => dayKst(a.enrolledAt)).filter(Boolean).sort()[0]) };
+    return { st, advs, applied: live.length, took: live.filter((a) => a.attended).length, lastApply: dayKst((advs[0] || {}).enrolledAt), lastLogin: LAST_LOGIN[st.familyPin] || "", reg: dayKst(st.registeredAt) || ((g) => (g ? `≈${g}` : ""))(advs.map((a) => dayKst(a.enrolledAt)).filter(Boolean).sort()[0]) };
   });
   const needle = q.trim().toLowerCase();
   const shown = rows
     .filter((r) => !needle || r.st.name.toLowerCase().includes(needle) || String(r.st.familyPin).includes(needle) || String(r.st.level || "").toLowerCase().includes(needle))
-    .sort((a, b) => (sort === "registered" ? (b.reg || "").localeCompare(a.reg || "") : sort === "applied" ? (b.lastApply || "").localeCompare(a.lastApply || "") : byKoName(a.st.name, b.st.name)));
+    .sort((a, b) => (sort === "registered" ? (b.reg || "").localeCompare(a.reg || "") : sort === "applied" ? (b.lastLogin || "").localeCompare(a.lastLogin || "") : byKoName(a.st.name, b.st.name)));
   const exportCsv = () => {
-    const head = ["이름", "레벨", "생년월일", "가족 PIN", "등록일", "신청 프로그램", "마지막 신청일", "참여 횟수", "상태"];
+    const head = ["이름", "레벨", "생년월일", "가족 PIN", "등록일", "신청 프로그램", "마지막 신청일", "마지막 접속일", "참여 횟수", "상태"];
     const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const lines = [head, ...shown.map((r) => [r.st.name, r.st.level || "", r.st.birthDate || "", r.st.familyPin, r.reg, r.advs.filter((a) => !a.canceled).map((a) => `${(getProgram(a.programId) || {}).title || a.programId}(${dayKst(a.enrolledAt) || "-"})`).join(" / "), r.lastApply, r.took, r.st.status === "pending" ? "승인 대기" : ""])].map((l) => l.map(esc).join(","));
+    const lines = [head, ...shown.map((r) => [r.st.name, r.st.level || "", r.st.birthDate || "", r.st.familyPin, r.reg, r.advs.filter((a) => !a.canceled).map((a) => `${(getProgram(a.programId) || {}).title || a.programId}(${dayKst(a.enrolledAt) || "-"})`).join(" / "), r.lastApply, r.lastLogin, r.took, r.st.status === "pending" ? "승인 대기" : ""])].map((l) => l.map(esc).join(","));
     const blob = new Blob(["\ufeff" + lines.join("\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -11221,7 +11225,7 @@ function StudentRoster({ students, adventures, onEditStudent, onDeleteStudent })
         <button onClick={exportCsv} data-testid="roster-csv" className="focus-ring tap f-body text-[14px] font-bold rounded-full px-3.5 py-1.5" style={{ background: C.beige, color: C.green, minHeight: 40 }}>{tr("엑셀로 받기")}</button>
       </div>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr("이름, PIN, 레벨로 찾기")} aria-label={tr("학생 찾기")} data-testid="roster-search" className="focus-ring w-full rounded-xl px-3.5 py-2.5 f-body text-[16px] outline-none" style={{ background: "white", border: `1px solid ${C.beige}` }} />
-      <div className="flex gap-2 overflow-x-auto">{chip("name", tr("이름순"))}{chip("registered", tr("등록일순"))}{chip("applied", tr("최근 신청순"))}</div>
+      <div className="flex gap-2 overflow-x-auto">{chip("name", tr("이름순"))}{chip("registered", tr("등록일순"))}{chip("applied", tr("최근 접속순"))}</div>
       <div className="bg-white rounded-2xl overflow-hidden">
         {shown.length === 0 && <p className="f-body text-[15px] text-gray-400 text-center py-6">{tr("찾는 학생이 없어요.")}</p>}
         {shown.map((r) => {
@@ -11238,7 +11242,7 @@ function StudentRoster({ students, adventures, onEditStudent, onDeleteStudent })
                   </span>
                   <span className="text-right shrink-0">
                     <span className="block f-body text-[13px] text-gray-500">{tr("신청 {0} · 참여 {1}", [r.applied, r.took])}</span>
-                    <span className="block f-body text-[12px] text-gray-400">{r.lastApply ? tr("최근 {0}", [r.lastApply.slice(5)]) : "—"}</span>
+                    <span className="block f-body text-[12px] text-gray-400">{r.lastLogin ? tr("접속 {0}", [r.lastLogin.slice(5)]) : tr("접속 기록 없음")}</span>
                   </span>
                 </div>
               </button>
@@ -13908,6 +13912,8 @@ function CarrotExplorer() {
     saveRow({ id: `xseen-${submissionId}`, type: REVIEW_SEEN_TYPE, familyPin: rec.familyPin, resolved: false, message: JSON.stringify({ submissionId }) });
   };
   FAMILY_PHONES = familyPhones(suggestions);
+  LAST_LOGIN = {};
+  suggestions.forEach((sg) => { if (!isVisit(sg)) return; const m = /^visit-(.+)-(\d{4}-\d{2}-\d{2})$/.exec(sg.id); if (m && (LAST_LOGIN[m[1]] || "") < m[2]) LAST_LOGIN[m[1]] = m[2]; });
   const savePaySetting = (row) => saveRow({ id: `set-pay-${Date.now()}-${Math.floor(Math.random() * 1000)}`, type: SETTING_TYPE, familyPin: "hq", resolved: false, message: JSON.stringify({ ...row, at: new Date().toISOString() }) });
   const setPayRate = (value) => savePaySetting({ key: "payRate", value });
   const setPayTax = (on) => savePaySetting({ key: "payTax", value: !!on });

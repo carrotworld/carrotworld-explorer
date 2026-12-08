@@ -177,6 +177,7 @@ const EN = {
 "{0} · Level {1} · 로그인 번호 {2}": "{0} · Level {1} · Login number {2}",
 "신청 번호 뒷자리 {0}": "Application phone ends in {0}",
 "학부모 전화번호": "Parent phone number",
+"등록 {0}": "Registered {0}",
 "번호 없음": "No number",
 "획득한 뱃지": "Badges earned",
 "뱃지와 랭크는 실제 완료 기록에서 자동으로 계산돼요 (직접 수정 불가).": "Badges and rank are calculated automatically from completed records (cannot be edited).",
@@ -9522,7 +9523,7 @@ const teacherNamesIn = (programs) => [...new Set(programs.flatMap((p) => teamsOf
 /*  prep, review and the teacher's feedback. Staff read it (in English  */
 /*  and Korean) and only then send it. Nothing reaches a parent unseen. */
 /* ================================================================== */
-const APP_BUILD = "2026-11-25-z174"; // change with every delivery
+const APP_BUILD = "2026-12-08-z175"; // change with every delivery
 const FEATURES = { parentAdvice: false }; // on hold: switch to true to bring back the parent advice drafts
 const adviceConfig = { ai: false, url: "/api/advice", timeoutMs: 25000 }; // ai: off until the server function and the privacy notice are in place
 const ADVICE_AREAS = ["vocabulary", "sentence", "listening", "fluency", "pronunciation"];
@@ -10848,7 +10849,11 @@ function PointsAdminPanel({ students, adventures, suggestions, onDecide, onAddEn
   };
   const families = [...new Set(students.filter((st) => !isPendingStudent(st)).map((st) => st.familyPin))].map((pin) => {
     const entries = pointEntries(pin, students, adventures, suggestions);
-    return { pin, names: familyNamesFor(students, pin), entries, balance: pointsBalance(entries) };
+    const kidIds = students.filter((st) => st.familyPin === pin).map((st) => st.id);
+    const regDay = students.filter((st) => st.familyPin === pin).map((st) => dayKst(st.registeredAt)).filter(Boolean).sort()[0];
+    const guess = (adventures || []).filter((ad) => kidIds.includes(ad.studentId)).map((ad) => dayKst(ad.enrolledAt)).filter(Boolean).sort()[0];
+    const reg = regDay || (guess ? `≈${guess}` : "");
+    return { pin, names: familyNamesFor(students, pin), entries, balance: pointsBalance(entries), reg };
   });
   const chip = (key, label) => (
     <button key={key} onClick={() => setFilter(key)} aria-pressed={filter === key} className="focus-ring tap shrink-0 f-body text-[15px] font-bold rounded-full px-3.5 py-2" style={{ background: filter === key ? C.green : "white", color: filter === key ? "white" : C.charcoal, border: `1px solid ${filter === key ? C.green : C.beige}` }}>
@@ -10962,6 +10967,7 @@ function PointsAdminPanel({ students, adventures, suggestions, onDecide, onAddEn
                 <span className="min-w-0">
                   <span className="block f-display text-[17px] font-semibold" style={{ color: C.green }}>{f.names.join(", ")}</span>
                   <span className="block f-body text-[13px] text-gray-400">{tr("로그인 번호 {0}", [f.pin])}{phoneOfFamily(f.pin) ? ` · ${phoneOfFamily(f.pin)}` : ""}</span>
+                  <span className="block f-body text-[13px] text-gray-400" data-testid="family-reg">{tr("등록 {0}", [f.reg || "—"])}</span>
                   {!phoneOfFamily(f.pin) && <span className="block mt-0.5"><PhoneAdd kind="family" id={f.pin} /></span>}
                 </span>
                 <span className="f-display text-[18px] font-bold shrink-0" style={{ color: C.orange }}>{fmtBalance(f.balance)}</span>
